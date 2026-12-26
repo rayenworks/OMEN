@@ -1,0 +1,59 @@
+appId: org.omen.downloader
+productName: OMEN
+copyright: Copyright © 2026 OMEN Contributors
+
+directories:
+  output: release
+  buildResources: assets/icons
+
+files:
+  - package.json
+  - src/**/*
+  - assets/fonts/**/*
+  - assets/icons/icon.png
+  - assets/icons/icon.ico
+  - assets/icons/video.png
+  - assets/icons/audio.png
+  - assets/icons/subtitles.png
+  - assets/icons/downloads.png
+  - assets/icons/settings.png
+  - assets/icons/*.svg
+  - "!assets/Incognito DEMO.ttf"
+  - "!assets/{*}.png"
+  - "!assets/icons/icon.jpg"
+  - "!tests/**/*"
+  - "!docs/**/*"
+
+win:
+  icon: assets/icons/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+        - arm64
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+
+linux:
+  icon: assets/icons/icon.png
+  category: AudioVideo
+  target:
+    - target: AppImage
+      arch:
+        - x64
+        - arm64
+    - target: deb
+      arch:
+        - x64
+        - arm64
+
+mac:
+  icon: assets/icons/icon.png
+  category: public.app-category.video
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64

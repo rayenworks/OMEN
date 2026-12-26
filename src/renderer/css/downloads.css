@@ -1,0 +1,91 @@
+/* Styles for the Downloads list screen: flat divider-separated rows with thin red progress bar. */
+
+.downloads-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.downloads-list {
+  border-top: 1px solid var(--border-divider);
+}
+
+.download-row {
+  border-bottom: 1px solid var(--border-divider);
+  padding: var(--space-2) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.download-row-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.download-row-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.download-row-title {
+  font-weight: 600;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.download-row-meta {
+  font-size: var(--size-label);
+  color: var(--text-muted);
+}
+
+.download-row-status {
+  font-size: var(--size-label);
+  font-weight: 600;
+  color: var(--text-unselected);
+  white-space: nowrap;
+}
+
+.download-row-status.is-error {
+  color: var(--text-error);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.download-row-status.is-completed {
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.download-row-error {
+  font-size: var(--size-label);
+  color: var(--text-error);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.download-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.empty-state {
+  border-top: 1px solid var(--border-divider);
+  border-bottom: 1px solid var(--border-divider);
+  padding: var(--space-4) 0;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}

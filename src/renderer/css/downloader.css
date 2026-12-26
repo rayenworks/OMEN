@@ -1,0 +1,207 @@
+/* Styles for the Downloader screen: link form, preview band, options, playlist list, and footer. */
+
+.url-form {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.url-form .input {
+  flex: 1;
+}
+
+.preview-band {
+  border-top: 1px solid var(--border-divider);
+  border-bottom: 1px solid var(--border-divider);
+  padding: var(--space-3) 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.preview-thumb-box {
+  width: 220px;
+  height: 124px;
+  flex-shrink: 0;
+  background-color: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--size-label);
+}
+
+.preview-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.preview-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preview-title {
+  font-family: var(--font-display);
+  font-size: var(--size-title);
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.preview-sub {
+  font-size: var(--size-label);
+  color: var(--text-muted);
+}
+
+.option-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.option-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.option-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.advanced-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--size-label);
+  font-weight: 600;
+}
+
+.advanced-toggle:hover {
+  color: var(--text-main);
+}
+
+.advanced-panel {
+  border-top: 1px solid var(--border-divider);
+  padding-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--size-body);
+  color: var(--text-unselected);
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.playlist-box {
+  border-top: 1px solid var(--border-divider);
+  padding-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.playlist-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.playlist-items {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border-divider);
+}
+
+.playlist-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 10px var(--space-1);
+  border-bottom: 1px solid var(--border-divider);
+}
+
+.playlist-item:last-child {
+  border-bottom: 0;
+}
+
+.playlist-item-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--size-label);
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.downloader-footer {
+  border-top: 1px solid var(--border-divider);
+  padding-top: var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.folder-picker-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  padding: 6px 0;
+  color: var(--text-muted);
+  font-size: var(--size-label);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-picker-btn:hover {
+  color: var(--text-main);
+}
+
+@media (max-width: 640px) {
+  .url-form,
+  .preview-band,
+  .downloader-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .preview-thumb-box {
+    width: 100%;
+    height: 180px;
+  }
+
+  .option-grid {
+    grid-template-columns: 1fr;
+  }
+}

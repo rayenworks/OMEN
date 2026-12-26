@@ -1,0 +1,59 @@
+/* Approved OMEN design tokens: dark, flat, calm, square corners, red accent. */
+
+@font-face {
+  font-family: 'Libre Baskerville';
+  src: url('../../../assets/fonts/libre-baskerville-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../../../assets/fonts/inter-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  src: url('../../../assets/fonts/inter-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --bg-page: #1C1917;
+  --bg-surface: #292524;
+  --border-divider: #44403C;
+  --border-control: #57534E;
+
+  --text-main: #FAFAF9;
+  --text-muted: #A8A29E;
+  --text-unselected: #D6D3D1;
+  --text-error: #F87171;
+
+  --accent: #DC2626;
+  --accent-hover: #B91C1C;
+  --accent-pressed: #991B1B;
+
+  --font-display: 'Libre Baskerville', Georgia, serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+
+  --size-heading: 40px;
+  --size-title: 22px;
+  --size-body: 15px;
+  --size-label: 13px;
+
+  --space-1: 12px;
+  --space-2: 24px;
+  --space-3: 36px;
+  --space-4: 48px;
+  --space-6: 72px;
+
+  --column-max: 680px;
+  --control-height: 48px;
+  --transition-fast: 140ms ease;
+}

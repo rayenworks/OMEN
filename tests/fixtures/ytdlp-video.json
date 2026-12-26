@@ -1,0 +1,19 @@
+{
+  "id": "abc123",
+  "title": "Sample Open Video",
+  "uploader": "Open Creator",
+  "duration": 125,
+  "webpage_url": "https://example.com/watch?v=abc123",
+  "thumbnail": "https://example.com/thumb.jpg",
+  "formats": [
+    { "format_id": "137", "ext": "mp4", "vcodec": "avc1.640028", "acodec": "none", "width": 1920, "height": 1080, "fps": 30 },
+    { "format_id": "248", "ext": "webm", "vcodec": "vp9", "acodec": "none", "width": 1920, "height": 1080, "fps": 30 },
+    { "format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a.40.2", "abr": 128 }
+  ],
+  "subtitles": {
+    "en": [{ "ext": "vtt" }]
+  },
+  "automatic_captions": {
+    "fr": [{ "ext": "vtt" }]
+  }
+}

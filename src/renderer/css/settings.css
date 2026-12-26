@@ -1,0 +1,80 @@
+/* Styles for the Settings screen: flat divider-separated preference rows and tool status. */
+
+.settings-section {
+  border-top: 1px solid var(--border-divider);
+  padding-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.settings-section-title {
+  font-size: var(--size-body);
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.settings-row-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+}
+
+.settings-row-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 220px;
+}
+
+.tool-list {
+  border-top: 1px solid var(--border-divider);
+}
+
+.tool-item {
+  border-bottom: 1px solid var(--border-divider);
+  padding: var(--space-1) 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.tool-item-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tool-status {
+  font-size: var(--size-label);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tool-status.is-missing {
+  color: var(--text-error);
+}
+
+.log-box {
+  border: 1px solid var(--border-divider);
+  background-color: var(--bg-surface);
+  padding: var(--space-1);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-unselected);
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

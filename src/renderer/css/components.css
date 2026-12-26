@@ -1,0 +1,224 @@
+/* Reusable flat controls: buttons, inputs, option pills, masked PNG/SVG icons, and alerts. */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-control);
+  background-color: transparent;
+  color: var(--text-unselected);
+  font-size: var(--size-body);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--text-muted);
+  color: var(--text-main);
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-main);
+  padding: 0 var(--space-3);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--text-main);
+}
+
+.btn-primary:active:not(:disabled) {
+  background-color: var(--accent-pressed);
+  border-color: var(--accent-pressed);
+}
+
+.btn-danger-outline {
+  border-color: var(--text-error);
+  color: var(--text-error);
+  background-color: transparent;
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background-color: var(--bg-surface);
+  border-color: var(--text-error);
+  color: var(--text-error);
+}
+
+.btn-compact {
+  min-height: 36px;
+  padding: 0 var(--space-1);
+  font-size: var(--size-label);
+}
+
+.btn-option.is-selected {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+
+.btn-option.is-selected:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--text-main);
+}
+
+.input,
+.select {
+  width: 100%;
+  min-height: var(--control-height);
+  padding: 0 var(--space-1);
+  background-color: transparent;
+  border: 1px solid var(--border-control);
+  color: var(--text-main);
+  font-size: var(--size-body);
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.select option {
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+}
+
+/* Monochrome black PNGs and Lucide SVGs are tinted via CSS mask-image. */
+.icon {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background-color: currentColor;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+}
+
+.icon-video {
+  mask-image: url('../../../assets/icons/video.png');
+  -webkit-mask-image: url('../../../assets/icons/video.png');
+}
+
+.icon-audio {
+  mask-image: url('../../../assets/icons/audio.png');
+  -webkit-mask-image: url('../../../assets/icons/audio.png');
+}
+
+.icon-subtitles {
+  mask-image: url('../../../assets/icons/subtitles.png');
+  -webkit-mask-image: url('../../../assets/icons/subtitles.png');
+}
+
+.icon-downloads {
+  mask-image: url('../../../assets/icons/downloads.png');
+  -webkit-mask-image: url('../../../assets/icons/downloads.png');
+}
+
+.icon-settings {
+  mask-image: url('../../../assets/icons/settings.png');
+  -webkit-mask-image: url('../../../assets/icons/settings.png');
+}
+
+.icon-folder {
+  mask-image: url('../../../assets/icons/folder.svg');
+  -webkit-mask-image: url('../../../assets/icons/folder.svg');
+}
+
+.icon-x {
+  mask-image: url('../../../assets/icons/x.svg');
+  -webkit-mask-image: url('../../../assets/icons/x.svg');
+}
+
+.icon-retry {
+  mask-image: url('../../../assets/icons/rotate-cw.svg');
+  -webkit-mask-image: url('../../../assets/icons/rotate-cw.svg');
+}
+
+.icon-open {
+  mask-image: url('../../../assets/icons/external-link.svg');
+  -webkit-mask-image: url('../../../assets/icons/external-link.svg');
+}
+
+.icon-alert {
+  mask-image: url('../../../assets/icons/alert-triangle.svg');
+  -webkit-mask-image: url('../../../assets/icons/alert-triangle.svg');
+}
+
+.icon-check {
+  mask-image: url('../../../assets/icons/check.svg');
+  -webkit-mask-image: url('../../../assets/icons/check.svg');
+}
+
+.icon-trash {
+  mask-image: url('../../../assets/icons/trash-2.svg');
+  -webkit-mask-image: url('../../../assets/icons/trash-2.svg');
+}
+
+.icon-copy {
+  mask-image: url('../../../assets/icons/copy.svg');
+  -webkit-mask-image: url('../../../assets/icons/copy.svg');
+}
+
+.icon-chevron {
+  mask-image: url('../../../assets/icons/chevron-down.svg');
+  -webkit-mask-image: url('../../../assets/icons/chevron-down.svg');
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-divider);
+  background-color: var(--bg-surface);
+  font-size: var(--size-label);
+  color: var(--text-unselected);
+}
+
+.notice-error {
+  border-color: var(--text-error);
+  color: var(--text-error);
+}
+
+.notice-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.progress-bar {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  background-color: var(--border-divider);
+}
+
+.progress-bar::-webkit-progress-bar {
+  background-color: var(--border-divider);
+}
+
+.progress-bar::-webkit-progress-value {
+  background-color: var(--accent);
+}
+
+.progress-bar::-moz-progress-bar {
+  background-color: var(--accent);
+}

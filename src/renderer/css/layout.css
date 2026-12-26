@@ -1,0 +1,112 @@
+/* Top navigation bar, centered 680px content column, and view switching containers. */
+
+.topbar {
+  border-bottom: 1px solid var(--border-divider);
+  padding: 0 var(--space-2);
+}
+
+.topbar-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  height: 72px;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.brand {
+  font-family: var(--font-display);
+  font-size: var(--size-title);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+}
+
+.nav {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.nav-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  font-size: var(--size-body);
+  font-weight: 600;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.nav-item:hover {
+  color: var(--text-main);
+}
+
+.nav-item.is-active {
+  color: var(--text-main);
+  border-bottom-color: var(--accent);
+}
+
+.nav-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.main-container {
+  max-width: var(--column-max);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-2) var(--space-6);
+}
+
+.view-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.divider {
+  border: 0;
+  border-top: 1px solid var(--border-divider);
+  margin: 0;
+  width: 100%;
+}
+
+.setup-banner {
+  border: 1px solid var(--border-divider);
+  background-color: var(--bg-surface);
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.setup-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+@media (max-width: 640px) {
+  .topbar-inner {
+    height: auto;
+    flex-direction: column;
+    padding-top: var(--space-1);
+    gap: 0;
+  }
+
+  .nav {
+    gap: var(--space-2);
+    height: 48px;
+  }
+}

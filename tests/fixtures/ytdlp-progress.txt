@@ -1,0 +1,5 @@
+OMEN_PROGRESS|downloading|5242880|10485760|NA|1048576|5| 50.0%
+OMEN_PROGRESS|downloading|10485760|10485760|NA|2097152|0|100.0%
+OMEN_PROGRESS|finished|10485760|10485760|NA|NA|NA|100.0%
+[Merger] Merging formats into "C:\Users\Hp\Downloads\sample.mp4"
+OMEN_FILE|C:\Users\Hp\Downloads\sample.mp4
