@@ -1,4 +1,5 @@
-// Renderer startup: loads settings, tool status, and history, and manages top-level navigation.
+// Renderer startup: loads settings, tool status, and history, and manages top-level navigation
+// plus the single one-permission first-run setup screen for all four required tools.
 
 import { createDownloaderView } from './downloader-view.js';
 import { createDownloadsView } from './downloads-view.js';
@@ -13,12 +14,26 @@ const views = {
 
 const navButtons = document.querySelectorAll('.nav-item[data-view]');
 const activeCountBadge = byId('nav-active-count');
-const setupBanner = byId('setup-banner');
-const setupDesc = byId('setup-banner-desc');
-const setupInstallBtn = byId('setup-install-btn');
-const setupSettingsBtn = byId('setup-open-settings-btn');
-const setupProgressBar = byId('setup-progress-bar');
-const setupProgressText = byId('setup-progress-text');
+
+const setup = {
+  screen: byId('setup-screen'),
+  desc: byId('setup-screen-desc'),
+  notice: byId('setup-notice'),
+  noticeText: byId('setup-notice-text'),
+  list: byId('setup-tools-list'),
+  overallBar: byId('setup-overall-bar'),
+  overallPercent: byId('setup-overall-percent'),
+  overallText: byId('setup-overall-text'),
+  installBtn: byId('setup-install-btn'),
+  cancelBtn: byId('setup-cancel-btn'),
+  rows: new Map(),
+  isInstalling: false,
+  failedTools: [],
+  attemptCount: 0,
+  dismissed: false,
+  activeView: 'downloader',
+  lastStatus: null,
+};
 
 let currentSettings = {
   downloadFolder: '',
@@ -30,6 +45,8 @@ let currentSettings = {
 };
 
 function switchView(viewName) {
+  setup.activeView = viewName;
+  setup.screen.hidden = true;
   for (const [name, panel] of Object.entries(views)) {
     panel.hidden = name !== viewName;
   }
@@ -47,6 +64,203 @@ function switchView(viewName) {
   }
 }
 
+function showSetupScreen(status) {
+  setup.lastStatus = status;
+  setup.screen.hidden = false;
+  for (const panel of Object.values(views)) {
+    panel.hidden = true;
+  }
+
+  if (!status.platform.supported) {
+    setup.desc.textContent = status.platform.reason;
+    setup.installBtn.disabled = true;
+  } else {
+    setup.desc.textContent =
+      `OMEN needs these free tools (~${status.totalApproxSizeMb} MB total). Click "Install all" once to download, verify (SHA-256), unpack, and check all missing tools into your app data folder over HTTPS. No administrator rights are required.`;
+    setup.installBtn.disabled = false;
+  }
+
+  renderSetupRows(status.items || []);
+  updateOverallProgress(computeInitialOverall(status.items || []), '');
+}
+
+function renderSetupRows(items) {
+  setup.list.textContent = '';
+  setup.rows.clear();
+
+  for (const item of items) {
+    const li = document.createElement('li');
+    li.className = 'setup-tool-item';
+
+    const top = document.createElement('div');
+    top.className = 'setup-tool-top';
+
+    const name = document.createElement('span');
+    name.className = 'setup-tool-name';
+    name.textContent = item.label || item.id;
+
+    const statusBadge = document.createElement('span');
+    statusBadge.className = item.installed ? 'setup-tool-status is-ready' : 'setup-tool-status';
+    statusBadge.textContent = item.installed ? 'Already installed' : 'Waiting';
+
+    top.append(name, statusBadge);
+
+    const meta = document.createElement('p');
+    meta.className = 'setup-tool-meta';
+    meta.textContent = `Source: ${item.sourceLabel || 'Unknown'} · Size: ${item.sizeLabel || 'Unknown'} · License: ${item.license || 'Unknown'}`;
+
+    const bar = document.createElement('progress');
+    bar.className = 'progress-bar';
+    bar.max = 100;
+    bar.value = item.installed ? 100 : 0;
+    bar.setAttribute('aria-label', `${item.label || item.id} install progress`);
+
+    const errorLine = document.createElement('p');
+    errorLine.className = 'setup-tool-error';
+    errorLine.hidden = true;
+
+    li.append(top, meta, bar, errorLine);
+    setup.list.appendChild(li);
+    setup.rows.set(item.id, { statusBadge, bar, errorLine });
+  }
+}
+
+function computeInitialOverall(items) {
+  if (!items.length) return 0;
+  const ready = items.filter((item) => item.installed).length;
+  return Math.round((ready / items.length) * 100);
+}
+
+function updateOverallProgress(percent, message) {
+  if (Number.isFinite(percent)) {
+    setup.overallBar.value = Math.min(100, Math.max(0, percent));
+    setup.overallPercent.textContent = `${Math.round(setup.overallBar.value)}%`;
+  }
+  if (typeof message === 'string') {
+    setup.overallText.textContent = message;
+  }
+}
+
+function handleSetupProgress(payload) {
+  if (Number.isFinite(payload.overallPercent)) {
+    updateOverallProgress(payload.overallPercent, payload.message || '');
+  }
+  const row = setup.rows.get(payload.tool);
+  if (!row) return;
+
+  const labels = {
+    downloading: 'Downloading',
+    verifying: 'Verifying SHA-256',
+    installing: 'Unpacking & checking',
+    done: 'Installed',
+    failed: 'Failed',
+    cancelled: 'Cancelled',
+  };
+  row.statusBadge.textContent = labels[payload.stage] || 'Working';
+  row.statusBadge.classList.toggle('is-error', payload.stage === 'failed' || payload.stage === 'cancelled');
+  row.statusBadge.classList.toggle('is-ready', payload.stage === 'done');
+
+  if (Number.isFinite(payload.percent)) {
+    row.bar.value = Math.min(100, Math.max(0, payload.percent));
+  }
+
+  if (payload.stage === 'failed' && payload.error) {
+    row.errorLine.hidden = false;
+    row.errorLine.textContent = payload.error;
+  } else if (payload.stage !== 'failed') {
+    row.errorLine.hidden = true;
+    row.errorLine.textContent = '';
+  }
+}
+
+function updateSetupFromStatus(status) {
+  setup.lastStatus = status;
+  if (status.allInstalled) {
+    setup.failedTools = [];
+    setup.notice.hidden = true;
+    if (!setup.screen.hidden) {
+      switchView(setup.activeView);
+    }
+    return;
+  }
+  if (!setup.dismissed) {
+    showSetupScreen(status);
+  }
+}
+
+async function runSetupInstall() {
+  if (setup.isInstalling) return;
+  setup.isInstalling = true;
+  setup.attemptCount += 1;
+  const attempt = setup.attemptCount;
+  setup.notice.hidden = true;
+  setup.installBtn.disabled = true;
+  setup.cancelBtn.disabled = false;
+
+  const tools = setup.failedTools.length > 0 ? [...setup.failedTools] : undefined;
+  const targetIds = tools || [...setup.rows.keys()];
+  for (const id of targetIds) {
+    const row = setup.rows.get(id);
+    if (row && !row.statusBadge.classList.contains('is-ready')) {
+      row.statusBadge.textContent = attempt > 1 ? `Retrying (attempt ${attempt})` : 'Starting';
+      row.statusBadge.classList.remove('is-error');
+      row.errorLine.hidden = true;
+      row.errorLine.textContent = '';
+    }
+  }
+  updateOverallProgress(undefined, attempt > 1 ? `Retrying failed tools (attempt ${attempt})...` : 'Starting tool setup...');
+
+  const result = await window.omen.installTools(tools ? { tools } : undefined);
+
+  setup.isInstalling = false;
+  setup.installBtn.disabled = false;
+
+  if (!result.ok) {
+    const message = `Attempt ${attempt} failed: ${result.error}`;
+    setup.notice.hidden = false;
+    setup.noticeText.textContent = message;
+    updateOverallProgress(undefined, message);
+    await settingsView.refreshLog();
+    return;
+  }
+
+  const data = result.data;
+  settingsView.renderToolStatus(data);
+
+  if (data.allInstalled) {
+    setup.failedTools = [];
+    updateOverallProgress(100, 'All tools are installed and ready.');
+    switchView(setup.activeView);
+    return;
+  }
+
+  setup.failedTools = Array.isArray(data.failedTools) ? data.failedTools : [];
+  if (data.cancelled) {
+    const message = `Attempt ${attempt} cancelled. Any tools that finished installing were kept.`;
+    setup.notice.hidden = false;
+    setup.noticeText.textContent = message;
+    updateOverallProgress(undefined, message);
+    setup.installBtn.textContent = setup.failedTools.length > 0 ? 'Retry failed' : 'Install all';
+    return;
+  }
+
+  if (setup.failedTools.length > 0) {
+    const details = setup.failedTools
+      .map((id) => {
+        const label = data.metadata?.[id]?.label || id;
+        const reason = data.results?.[id]?.error || 'Installation failed.';
+        return `${label}: ${reason}`;
+      })
+      .join(' | ');
+    const message = `Attempt ${attempt} failed — ${details}. Working tools were kept.`;
+    setup.notice.hidden = false;
+    setup.noticeText.textContent = message;
+    updateOverallProgress(undefined, `Attempt ${attempt} finished with errors.`);
+    setup.installBtn.textContent = 'Retry failed';
+    await settingsView.refreshLog();
+  }
+}
+
 function updateActiveBadge(count) {
   if (count > 0) {
     activeCountBadge.hidden = false;
@@ -55,22 +269,6 @@ function updateActiveBadge(count) {
     activeCountBadge.hidden = true;
     activeCountBadge.textContent = '';
   }
-}
-
-function updateSetupBanner(status) {
-  if (status.allInstalled) {
-    setupBanner.hidden = true;
-    return;
-  }
-
-  setupBanner.hidden = false;
-  if (!status.platform.supported) {
-    setupDesc.textContent = status.platform.reason;
-    setupInstallBtn.disabled = true;
-    return;
-  }
-
-  setupDesc.textContent = `OMEN needs yt-dlp, FFmpeg, FFprobe, and Deno (~${status.totalApproxSizeMb} MB total). They are downloaded over HTTPS from official sources and stored in your app data folder.`;
 }
 
 const downloaderView = createDownloaderView({
@@ -92,7 +290,7 @@ const settingsView = createSettingsView({
     currentSettings = updated;
     downloaderView.syncSettingsDefaults();
   },
-  onDepsUpdated: updateSetupBanner,
+  onDepsUpdated: updateSetupFromStatus,
 });
 
 async function startRenderer() {
@@ -104,24 +302,17 @@ async function startRenderer() {
     });
   }
 
-  setupSettingsBtn.addEventListener('click', () => switchView('settings'));
-  setupInstallBtn.addEventListener('click', async () => {
-    setupInstallBtn.disabled = true;
-    setupProgressBar.hidden = false;
-    setupProgressText.hidden = false;
-    setupProgressText.textContent = 'Starting download...';
-
-    const result = await window.omen.installTools();
-    setupInstallBtn.disabled = false;
-
-    if (!result.ok) {
-      setupProgressText.textContent = result.error;
-      await settingsView.refreshLog();
+  setup.installBtn.addEventListener('click', runSetupInstall);
+  setup.cancelBtn.addEventListener('click', async () => {
+    if (setup.isInstalling) {
+      setup.cancelBtn.disabled = true;
+      updateOverallProgress(undefined, 'Cancelling...');
+      await window.omen.cancelToolInstall();
+      setup.cancelBtn.disabled = false;
       return;
     }
-
-    settingsView.renderToolStatus(result.data);
-    updateSetupBanner(result.data);
+    setup.dismissed = true;
+    switchView(setup.activeView);
   });
 
   const [appInfoRes, settingsRes, depsRes, downloadsRes] = await Promise.all([
@@ -141,7 +332,7 @@ async function startRenderer() {
 
   if (depsRes.ok) {
     settingsView.renderToolStatus(depsRes.data);
-    updateSetupBanner(depsRes.data);
+    updateSetupFromStatus(depsRes.data);
   }
 
   if (downloadsRes.ok) {
@@ -154,13 +345,8 @@ async function startRenderer() {
 
   window.omen.onDepsProgress((payload) => {
     settingsView.showToolProgress(payload);
-    if (!setupBanner.hidden) {
-      setupProgressBar.hidden = false;
-      setupProgressText.hidden = false;
-      setupProgressText.textContent = payload.message || '';
-      if (Number.isFinite(payload.percent)) {
-        setupProgressBar.value = payload.percent;
-      }
+    if (!setup.screen.hidden) {
+      handleSetupProgress(payload);
     }
   });
 }

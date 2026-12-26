@@ -35,6 +35,7 @@ export const IPC_CHANNELS = Object.freeze({
 
   DEPS_GET_STATUS: 'deps:get-status',
   DEPS_INSTALL_ALL: 'deps:install-all',
+  DEPS_CANCEL: 'deps:cancel',
   DEPS_CHECK_UPDATES: 'deps:check-updates',
   DEPS_REPAIR: 'deps:repair',
   DEPS_PROGRESS: 'deps:progress',

@@ -1,4 +1,5 @@
 // Detects, downloads, verifies (SHA-256), unpacks, and updates yt-dlp, FFmpeg, FFprobe, and Deno.
+// Installs into userData/tools without administrator rights and skips already-working tools.
 
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -8,42 +9,104 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { detectPlatform, getToolBinaryNames } from './platform.js';
-import { TOOL_METADATA, getToolSources, getTotalApproxSizeMb } from './sources.js';
+import {
+  TOOL_METADATA,
+  TOOL_ORDER,
+  getToolDisplayInfo,
+  getToolSources,
+  getTotalApproxSizeMb,
+} from './sources.js';
 
 export function parseSha256Sums(text, targetFileName) {
   if (typeof text !== 'string' || !text.trim()) {
     return null;
   }
 
-  const lines = text.split(/\r?\n/);
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
+  const normalized = text.replace(/^\uFEFF/, '');
+  const lines = normalized.split(/\r?\n/);
 
-    // Single-hash files (like .sha256sum containing only the digest)
-    if (/^[a-fA-F0-9]{64}$/.test(line)) {
+  // 1. Check standard GNU sha256sum format and single-hash files.
+  const nonEmptyLines = lines.map((line) => line.trim()).filter(Boolean);
+  for (const line of nonEmptyLines) {
+    if (/^[a-fA-F0-9]{64}$/.test(line) && nonEmptyLines.length === 1) {
       return line.toLowerCase();
     }
 
-    // Standard "HASH  filename" or "HASH *filename" format
     const match = line.match(/^([a-fA-F0-9]{64})\s+\*?(.+)$/);
     if (!match) continue;
 
     const hash = match[1].toLowerCase();
     const fileName = match[2].trim();
-    if (!targetFileName || fileName === targetFileName || fileName.endsWith(`/${targetFileName}`)) {
+    if (!targetFileName || matchesFileName(fileName, targetFileName)) {
       return hash;
     }
   }
 
-  return null;
+  // 2. Check Windows PowerShell Get-FileHash output ("Algorithm :", "Hash :", "Path :").
+  return parsePowerShellFileHash(lines, targetFileName);
 }
 
-export function createDependencyManager(userDataDir) {
+function parsePowerShellFileHash(lines, targetFileName) {
+  let algorithm = null;
+  let hash = null;
+  let filePath = null;
+
+  const checkBlock = () => {
+    if (!hash) return null;
+    if (algorithm && algorithm.toUpperCase() !== 'SHA256') {
+      return null;
+    }
+    if (targetFileName && (!filePath || !matchesFileName(filePath, targetFileName))) {
+      return null;
+    }
+    return hash.toLowerCase();
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      const matched = checkBlock();
+      if (matched) return matched;
+      algorithm = null;
+      hash = null;
+      filePath = null;
+      continue;
+    }
+
+    const field = line.match(/^(Algorithm|Hash|Path)\s*:\s*(.+)$/i);
+    if (!field) continue;
+
+    const key = field[1].toLowerCase();
+    const value = field[2].trim();
+
+    if (key === 'algorithm') {
+      algorithm = value;
+    } else if (key === 'hash' && /^[a-fA-F0-9]{64}$/.test(value)) {
+      hash = value;
+    } else if (key === 'path') {
+      filePath = value;
+    }
+  }
+
+  return checkBlock();
+}
+
+function matchesFileName(entryPath, targetFileName) {
+  const normalizedEntry = entryPath.replace(/\\/g, '/').trim();
+  const normalizedTarget = targetFileName.replace(/\\/g, '/').trim();
+  const entryBase = normalizedEntry.split('/').pop();
+  const targetBase = normalizedTarget.split('/').pop();
+  return entryBase === targetBase || entryBase.toLowerCase() === targetBase.toLowerCase();
+}
+
+export function createDependencyManager(userDataDir, overrides = {}) {
   const toolsDir = path.join(userDataDir, 'tools');
   const tempRoot = path.join(userDataDir, 'tools-tmp');
-  const platformInfo = detectPlatform();
+  const platformInfo = overrides.platformInfo || detectPlatform();
   const binaryNames = getToolBinaryNames(platformInfo);
+  const fetchFn = overrides.fetchImpl || globalThis.fetch;
+  const extractFn = overrides.extractArchiveImpl || extractArchive;
+  const checkVersionFn = overrides.checkVersionImpl || checkBinaryVersion;
 
   function getPaths() {
     return {
@@ -55,24 +118,30 @@ export function createDependencyManager(userDataDir) {
     };
   }
 
+  function versionArgsFor(id) {
+    return id === 'ytdlp' || id === 'deno' ? ['--version'] : ['-version'];
+  }
+
   async function getStatus() {
     const paths = getPaths();
     const sources = getToolSources(platformInfo.key);
     const items = [];
 
-    for (const [id, binaryPath] of Object.entries({
-      ytdlp: paths.ytdlp,
-      ffmpeg: paths.ffmpeg,
-      ffprobe: paths.ffprobe,
-      deno: paths.deno,
-    })) {
-      const version = await checkBinaryVersion(binaryPath, id === 'ytdlp' ? ['--version'] : ['-version']);
-      if (id === 'deno' && !version) {
-        const denoVer = await checkBinaryVersion(binaryPath, ['--version']);
-        items.push({ id, installed: Boolean(denoVer), version: denoVer || null, path: binaryPath });
-        continue;
-      }
-      items.push({ id, installed: Boolean(version), version: version || null, path: binaryPath });
+    for (const id of TOOL_ORDER) {
+      const binaryPath = paths[id];
+      const version = await checkVersionFn(binaryPath, versionArgsFor(id));
+      const info = getToolDisplayInfo(id, platformInfo.key);
+      items.push({
+        id,
+        label: info.label,
+        sourceLabel: info.sourceLabel,
+        license: info.license,
+        sizeLabel: info.sizeLabel,
+        approxSizeMb: info.approxSizeMb,
+        installed: Boolean(version),
+        version: version || null,
+        path: binaryPath,
+      });
     }
 
     return {
@@ -96,136 +165,286 @@ export function createDependencyManager(userDataDir) {
       throw new Error(`No tool sources are configured for ${platformInfo.key}.`);
     }
 
-    const selectedIds = Array.isArray(options.tools) && options.tools.length > 0
-      ? options.tools
-      : ['ytdlp', 'ffmpeg', 'deno'];
+    const force = Boolean(options.force);
+    const signal = options.signal || undefined;
+    const requestedIds = normalizeRequestedTools(options.tools);
+
+    const beforeStatus = await getStatus();
+    const installedSet = new Set(
+      beforeStatus.items.filter((item) => item.installed).map((item) => item.id)
+    );
+
+    const toolProgress = new Map();
+    for (const id of TOOL_ORDER) {
+      toolProgress.set(id, installedSet.has(id) && !force ? 100 : 0);
+    }
+
+    const emit = (tool, stage, message, percent, error = null) => {
+      if (tool && Number.isFinite(percent)) {
+        toolProgress.set(tool, Math.min(100, Math.max(0, percent)));
+      }
+      const overallPercent = computeOverallPercent(toolProgress);
+      onProgress({ tool, stage, message, percent, overallPercent, error });
+    };
+
+    const results = {};
+    const skippedTools = [];
+    const failedTools = [];
+    let cancelled = false;
+
+    const plannedSteps = buildInstallSteps(requestedIds, installedSet, force);
+    for (const id of requestedIds) {
+      if (!force && installedSet.has(id)) {
+        results[id] = { status: 'skipped' };
+        skippedTools.push(id);
+        emit(id, 'done', `${TOOL_METADATA[id].label} already installed.`, 100);
+      }
+    }
+
+    if (plannedSteps.length === 0) {
+      return { ...(await getStatus()), results, skippedTools, failedTools, cancelled };
+    }
 
     await fs.mkdir(toolsDir, { recursive: true });
     await fs.mkdir(tempRoot, { recursive: true });
-
-    const jobDir = path.join(tempRoot, `install-${Date.now()}`);
+    const jobDir = path.join(tempRoot, `install-${Date.now()}-${process.pid}`);
     await fs.mkdir(jobDir, { recursive: true });
 
     try {
-      for (const toolId of selectedIds) {
-        const spec = sources[toolId];
-        if (!spec) continue;
-        await installSingleTool(toolId, spec, jobDir, onProgress);
+      for (const step of plannedSteps) {
+        if (signal?.aborted) {
+          cancelled = true;
+          break;
+        }
+        await runInstallStep({
+          step,
+          sources,
+          jobDir,
+          signal,
+          emit,
+          results,
+          failedTools,
+        });
+        if (signal?.aborted) {
+          cancelled = true;
+          break;
+        }
       }
     } finally {
       await fs.rm(jobDir, { recursive: true, force: true });
     }
 
-    return getStatus();
+    const finalStatus = await getStatus();
+    return { ...finalStatus, results, skippedTools, failedTools, cancelled };
   }
 
-  async function installSingleTool(toolId, spec, jobDir, onProgress) {
-    onProgress({ tool: toolId, stage: 'downloading', message: `Downloading ${toolId}...`, percent: 0 });
+  async function runInstallStep({ step, sources, jobDir, signal, emit, results, failedTools }) {
+    const spec = sources[step.sourceKey];
+    if (!spec) return;
 
-    if (spec.archiveType === 'zip-split') {
-      await installSplitBinary(spec, jobDir, onProgress);
-      return;
-    }
-
-    const fileName = spec.archiveType === 'none' ? binaryNames[toolId] : spec.checksumFileName;
-    const downloadPath = path.join(jobDir, fileName);
-
-    await downloadFileWithProgress(spec.url, downloadPath, (percent) => {
-      onProgress({ tool: toolId, stage: 'downloading', message: `Downloading ${toolId}...`, percent });
-    });
-
-    await verifyDownloadChecksum(downloadPath, spec.checksumUrl, spec.checksumFileName, toolId, onProgress);
-
-    onProgress({ tool: toolId, stage: 'installing', message: `Installing ${toolId}...`, percent: 95 });
-
-    if (spec.archiveType === 'none') {
-      const targetPath = path.join(toolsDir, binaryNames[toolId]);
-      await installExecutable(downloadPath, targetPath);
-      await ensureVersionWorks(targetPath, ['--version'], toolId);
-      onProgress({ tool: toolId, stage: 'done', message: `${toolId} ready.`, percent: 100 });
-      return;
-    }
-
-    const extractDir = path.join(jobDir, `extract-${toolId}`);
-    await extractArchive(downloadPath, extractDir, spec.archiveType);
-
-    const targets = toolId === 'ffmpeg' ? ['ffmpeg', 'ffprobe'] : ['deno'];
-    for (const binId of targets) {
-      const found = await findFileRecursive(extractDir, binaryNames[binId]);
-      if (!found) {
-        throw new Error(`Could not find ${binaryNames[binId]} inside the downloaded archive.`);
+    try {
+      if (step.sourceKey === 'ffmpeg' && spec.archiveType === 'zip-split') {
+        await installSplitFfmpeg(step.targets, spec, jobDir, signal, emit, results, failedTools);
+        return;
       }
-      const targetPath = path.join(toolsDir, binaryNames[binId]);
-      await installExecutable(found, targetPath);
-      const args = binId === 'deno' ? ['--version'] : ['-version'];
-      await ensureVersionWorks(targetPath, args, binId);
-    }
 
-    onProgress({ tool: toolId, stage: 'done', message: `${toolId} ready.`, percent: 100 });
-  }
+      const label = step.targets.map((id) => TOOL_METADATA[id].label).join(' & ');
+      for (const id of step.targets) {
+        emit(id, 'downloading', `Downloading ${label}...`, 0);
+      }
 
-  async function installSplitBinary(spec, jobDir, onProgress) {
-    const pairs = [
-      { id: 'ffmpeg', url: spec.url, checksumUrl: spec.checksumUrl, zipName: 'ffmpeg.zip' },
-      { id: 'ffprobe', url: spec.ffprobeUrl, checksumUrl: spec.ffprobeChecksumUrl, zipName: 'ffprobe.zip' },
-    ];
+      const fileName = spec.archiveType === 'none' ? binaryNames[step.sourceKey] : spec.checksumFileName;
+      const downloadPath = path.join(jobDir, fileName);
 
-    for (const pair of pairs) {
-      const zipPath = path.join(jobDir, pair.zipName);
-      await downloadFileWithProgress(pair.url, zipPath, (percent) => {
-        onProgress({ tool: 'ffmpeg', stage: 'downloading', message: `Downloading ${pair.id}...`, percent });
+      await downloadFileWithProgress(fetchFn, spec.url, downloadPath, signal, (percent) => {
+        for (const id of step.targets) {
+          emit(id, 'downloading', `Downloading ${label}...`, percent);
+        }
       });
-      await verifyDownloadChecksum(zipPath, pair.checksumUrl, pair.zipName, pair.id, onProgress);
 
-      const extractDir = path.join(jobDir, `extract-${pair.id}`);
-      await extractArchive(zipPath, extractDir, 'zip');
-      const found = await findFileRecursive(extractDir, binaryNames[pair.id]);
-      if (!found) {
-        throw new Error(`Could not find ${binaryNames[pair.id]} in downloaded archive.`);
+      for (const id of step.targets) {
+        emit(id, 'verifying', `Verifying ${label} checksum...`, 92);
       }
-      const targetPath = path.join(toolsDir, binaryNames[pair.id]);
-      await installExecutable(found, targetPath);
-      await ensureVersionWorks(targetPath, ['-version'], pair.id);
-    }
+      await verifyDownloadChecksum(fetchFn, downloadPath, spec.checksumUrl, spec.checksumFileName, signal);
 
-    onProgress({ tool: 'ffmpeg', stage: 'done', message: 'FFmpeg & FFprobe ready.', percent: 100 });
+      for (const id of step.targets) {
+        emit(id, 'installing', `Unpacking and checking ${TOOL_METADATA[id].label}...`, 96);
+      }
+
+      if (spec.archiveType === 'none') {
+        const targetPath = path.join(toolsDir, binaryNames[step.sourceKey]);
+        await installExecutable(downloadPath, targetPath);
+        await ensureVersionWorks(checkVersionFn, targetPath, versionArgsFor(step.sourceKey), step.sourceKey);
+        results[step.sourceKey] = { status: 'installed' };
+        emit(step.sourceKey, 'done', `${TOOL_METADATA[step.sourceKey].label} ready.`, 100);
+        return;
+      }
+
+      const extractDir = path.join(jobDir, `extract-${step.sourceKey}`);
+      await extractFn(downloadPath, extractDir, spec.archiveType, signal);
+
+      for (const binId of step.targets) {
+        await installExtractedBinary(extractDir, binId);
+        results[binId] = { status: 'installed' };
+        emit(binId, 'done', `${TOOL_METADATA[binId].label} ready.`, 100);
+      }
+    } catch (error) {
+      if (isAbortError(error, signal)) {
+        for (const id of step.targets) {
+          if (!results[id]) {
+            results[id] = { status: 'cancelled', error: 'Cancelled.' };
+            emit(id, 'cancelled', `${TOOL_METADATA[id].label} cancelled.`, undefined, 'Cancelled.');
+          }
+        }
+        return;
+      }
+
+      const message = error?.message || 'Installation failed.';
+      for (const id of step.targets) {
+        if (!results[id]) {
+          results[id] = { status: 'failed', error: message };
+          failedTools.push(id);
+          emit(id, 'failed', message, 0, message);
+        }
+      }
+    }
+  }
+
+  async function installSplitFfmpeg(targets, spec, jobDir, signal, emit, results, failedTools) {
+    const pairs = {
+      ffmpeg: { id: 'ffmpeg', url: spec.url, checksumUrl: spec.checksumUrl, zipName: 'ffmpeg.zip' },
+      ffprobe: { id: 'ffprobe', url: spec.ffprobeUrl, checksumUrl: spec.ffprobeChecksumUrl, zipName: 'ffprobe.zip' },
+    };
+
+    for (const id of targets) {
+      const pair = pairs[id];
+      if (!pair) continue;
+      if (signal?.aborted) break;
+
+      try {
+        emit(id, 'downloading', `Downloading ${TOOL_METADATA[id].label}...`, 0);
+        const zipPath = path.join(jobDir, pair.zipName);
+        await downloadFileWithProgress(fetchFn, pair.url, zipPath, signal, (percent) => {
+          emit(id, 'downloading', `Downloading ${TOOL_METADATA[id].label}...`, percent);
+        });
+
+        emit(id, 'verifying', `Verifying ${TOOL_METADATA[id].label} checksum...`, 92);
+        await verifyDownloadChecksum(fetchFn, zipPath, pair.checksumUrl, pair.zipName, signal);
+
+        emit(id, 'installing', `Unpacking and checking ${TOOL_METADATA[id].label}...`, 96);
+        const extractDir = path.join(jobDir, `extract-${id}`);
+        await extractFn(zipPath, extractDir, 'zip', signal);
+        await installExtractedBinary(extractDir, id);
+
+        results[id] = { status: 'installed' };
+        emit(id, 'done', `${TOOL_METADATA[id].label} ready.`, 100);
+      } catch (error) {
+        if (isAbortError(error, signal)) {
+          results[id] = { status: 'cancelled', error: 'Cancelled.' };
+          emit(id, 'cancelled', `${TOOL_METADATA[id].label} cancelled.`, undefined, 'Cancelled.');
+          return;
+        }
+        const message = error?.message || `Could not install ${TOOL_METADATA[id].label}.`;
+        results[id] = { status: 'failed', error: message };
+        failedTools.push(id);
+        emit(id, 'failed', message, 0, message);
+      }
+    }
+  }
+
+  async function installExtractedBinary(extractDir, binId) {
+    const found = await findFileRecursive(extractDir, binaryNames[binId]);
+    if (!found) {
+      throw new Error(`Could not find ${binaryNames[binId]} inside the downloaded archive.`);
+    }
+    const targetPath = path.join(toolsDir, binaryNames[binId]);
+    await installExecutable(found, targetPath);
+    await ensureVersionWorks(checkVersionFn, targetPath, versionArgsFor(binId), binId);
   }
 
   return { toolsDir, platformInfo, getPaths, getStatus, installAll };
 }
 
-async function downloadFileWithProgress(url, destPath, onPercent) {
+function normalizeRequestedTools(rawTools) {
+  if (!Array.isArray(rawTools) || rawTools.length === 0) {
+    return [...TOOL_ORDER];
+  }
+  const unique = [];
+  for (const id of rawTools) {
+    if (TOOL_ORDER.includes(id) && !unique.includes(id)) {
+      unique.push(id);
+    }
+  }
+  return unique.length > 0 ? unique : [...TOOL_ORDER];
+}
+
+function buildInstallSteps(requestedIds, installedSet, force) {
+  const needed = requestedIds.filter((id) => force || !installedSet.has(id));
+  const steps = [];
+  const mediaTargets = needed.filter((id) => id === 'ffmpeg' || id === 'ffprobe');
+
+  if (needed.includes('ytdlp')) {
+    steps.push({ sourceKey: 'ytdlp', targets: ['ytdlp'] });
+  }
+  if (mediaTargets.length > 0) {
+    steps.push({ sourceKey: 'ffmpeg', targets: mediaTargets });
+  }
+  if (needed.includes('deno')) {
+    steps.push({ sourceKey: 'deno', targets: ['deno'] });
+  }
+  return steps;
+}
+
+function computeOverallPercent(progressMap) {
+  let sum = 0;
+  for (const id of TOOL_ORDER) {
+    sum += progressMap.get(id) || 0;
+  }
+  return Math.round(sum / TOOL_ORDER.length);
+}
+
+function isAbortError(error, signal) {
+  return Boolean(signal?.aborted || error?.name === 'AbortError' || error?.code === 'ABORT_ERR');
+}
+
+async function downloadFileWithProgress(fetchFn, url, destPath, signal, onPercent) {
   if (!url.startsWith('https://')) {
     throw new Error(`Refusing insecure download URL: ${url}`);
   }
 
-  const response = await fetch(url, { redirect: 'follow' });
+  const response = await fetchFn(url, { redirect: 'follow', signal });
   if (!response.ok || !response.body) {
-    throw new Error(`Download failed (${response.status} ${response.statusText}).`);
+    throw new Error(`Download failed (${response.status} ${response.statusText || ''}).`.trim());
   }
 
   const totalBytes = Number(response.headers.get('content-length')) || 0;
   let receivedBytes = 0;
-
   const nodeStream = Readable.fromWeb(response.body);
+
   nodeStream.on('data', (chunk) => {
     receivedBytes += chunk.length;
     if (totalBytes > 0) {
-      const percent = Math.min(90, Math.round((receivedBytes / totalBytes) * 90));
-      onPercent(percent);
+      onPercent(Math.min(90, Math.round((receivedBytes / totalBytes) * 90)));
     }
   });
 
-  await pipeline(nodeStream, createWriteStream(destPath));
+  const writer = createWriteStream(destPath);
+  if (signal) {
+    await pipeline(nodeStream, writer, { signal });
+  } else {
+    await pipeline(nodeStream, writer);
+  }
 }
 
-async function verifyDownloadChecksum(filePath, checksumUrl, fileName, toolId, onProgress) {
+async function verifyDownloadChecksum(fetchFn, filePath, checksumUrl, fileName, signal) {
   if (!checksumUrl) return;
-  onProgress({ tool: toolId, stage: 'verifying', message: `Verifying ${toolId} checksum...`, percent: 92 });
+  if (!checksumUrl.startsWith('https://')) {
+    throw new Error(`Refusing insecure checksum URL: ${checksumUrl}`);
+  }
 
-  const response = await fetch(checksumUrl, { redirect: 'follow' });
+  const response = await fetchFn(checksumUrl, { redirect: 'follow', signal });
   if (!response.ok) {
-    throw new Error(`Could not fetch SHA-256 checksum for ${toolId} (${response.status}).`);
+    throw new Error(`Could not fetch SHA-256 checksum for ${fileName} (${response.status}).`);
   }
 
   const expected = parseSha256Sums(await response.text(), fileName);
@@ -236,17 +455,17 @@ async function verifyDownloadChecksum(filePath, checksumUrl, fileName, toolId, o
   const fileBytes = await fs.readFile(filePath);
   const actual = crypto.createHash('sha256').update(fileBytes).digest('hex');
   if (actual !== expected) {
-    throw new Error(`Checksum mismatch for ${toolId}. Download may be corrupted or tampered with.`);
+    throw new Error(`Checksum mismatch for ${fileName}. Download may be corrupted or tampered with.`);
   }
 }
 
-async function extractArchive(archivePath, outputDir, archiveType) {
+async function extractArchive(archivePath, outputDir, archiveType, signal) {
   await fs.mkdir(outputDir, { recursive: true });
   const args = archiveType === 'tar.xz'
     ? ['-xJf', archivePath, '-C', outputDir]
     : ['-xf', archivePath, '-C', outputDir];
 
-  await runSimpleCommand('tar', args);
+  await runSimpleCommand('tar', args, signal);
 }
 
 async function installExecutable(sourcePath, targetPath) {
@@ -281,10 +500,10 @@ async function findFileRecursive(rootDir, targetFileName) {
   return null;
 }
 
-async function ensureVersionWorks(binaryPath, args, toolId) {
-  const version = await checkBinaryVersion(binaryPath, args);
+async function ensureVersionWorks(checkVersionFn, binaryPath, args, toolId) {
+  const version = await checkVersionFn(binaryPath, args);
   if (!version) {
-    throw new Error(`${toolId} was installed, but its version check failed.`);
+    throw new Error(`${TOOL_METADATA[toolId]?.label || toolId} was installed, but its version check failed.`);
   }
 }
 
@@ -299,16 +518,45 @@ async function checkBinaryVersion(binaryPath, args) {
   }
 }
 
-function runSimpleCommand(command, args) {
+function runSimpleCommand(command, args, signal) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const abortErr = new Error('Cancelled.');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+      return;
+    }
+
     const child = spawn(command, args, { shell: false, windowsHide: true });
     let stdout = '';
     let stderr = '';
 
+    const onAbort = () => {
+      try {
+        child.kill();
+      } catch {
+        // Process already exited.
+      }
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
     child.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
     child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
-    child.on('error', reject);
+    child.on('error', (err) => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      reject(err);
+    });
     child.on('close', (code) => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      if (signal?.aborted) {
+        const abortErr = new Error('Cancelled.');
+        abortErr.name = 'AbortError';
+        reject(abortErr);
+        return;
+      }
       if (code === 0) {
         resolve(stdout || stderr);
       } else {

@@ -1,4 +1,4 @@
-// Thin IPC handlers for checking, installing, updating, and repairing yt-dlp, FFmpeg, and Deno.
+// Thin IPC handlers for checking, installing, cancelling, updating, and repairing OMEN tools.
 
 import { IPC_CHANNELS } from '../../shared/constants.js';
 import { assertTrustedSender, fail, ok } from '../security.js';
@@ -11,6 +11,7 @@ export function registerDependencyIpc(ipcMain, {
   logError,
 }) {
   let installing = false;
+  let activeController = null;
 
   const sendProgress = (payload) => {
     const win = getMainWindow();
@@ -31,15 +32,37 @@ export function registerDependencyIpc(ipcMain, {
   });
 
   ipcMain.handle(IPC_CHANNELS.DEPS_INSTALL_ALL, async (event, options) => {
-    return runInstall(event, options, 'deps:install-all');
+    const tools = Array.isArray(options?.tools) ? options.tools : undefined;
+    return runInstall(event, { tools, force: false }, 'deps:install-all');
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DEPS_CANCEL, async (event) => {
+    try {
+      assertTrustedSender(event, rendererHtmlPath);
+      if (activeController) {
+        activeController.abort();
+      }
+      return ok(true);
+    } catch (error) {
+      await logError('deps:cancel', error);
+      return fail(error.message);
+    }
   });
 
   ipcMain.handle(IPC_CHANNELS.DEPS_CHECK_UPDATES, async (event) => {
-    return runInstall(event, { tools: ['ytdlp', 'ffmpeg', 'deno'] }, 'deps:check-updates');
+    return runInstall(
+      event,
+      { tools: ['ytdlp', 'ffmpeg', 'ffprobe', 'deno'], force: true },
+      'deps:check-updates'
+    );
   });
 
   ipcMain.handle(IPC_CHANNELS.DEPS_REPAIR, async (event) => {
-    return runInstall(event, { tools: ['ytdlp', 'ffmpeg', 'deno'] }, 'deps:repair');
+    return runInstall(
+      event,
+      { tools: ['ytdlp', 'ffmpeg', 'ffprobe', 'deno'], force: true },
+      'deps:repair'
+    );
   });
 
   async function runInstall(event, options, logTag) {
@@ -53,13 +76,26 @@ export function registerDependencyIpc(ipcMain, {
       }
 
       installing = true;
-      const status = await dependencyManager.installAll(sendProgress, options);
-      return ok(status);
+      activeController = new AbortController();
+      const result = await dependencyManager.installAll(sendProgress, {
+        ...options,
+        signal: activeController.signal,
+      });
+
+      if (Array.isArray(result.failedTools) && result.failedTools.length > 0) {
+        const details = result.failedTools
+          .map((id) => `${id}: ${result.results[id]?.error || 'failed'}`)
+          .join('\n');
+        await logError(logTag, new Error(details));
+      }
+
+      return ok(result);
     } catch (error) {
       await logError(logTag, error);
       return fail(error.message || 'Tool installation failed.');
     } finally {
       installing = false;
+      activeController = null;
     }
   }
 }

@@ -34,14 +34,29 @@
     </header>
 
     <main class="main-container">
-      <section id="setup-banner" class="setup-banner" hidden aria-live="polite">
-        <p id="setup-banner-title"><strong>Required tools are not installed yet.</strong></p>
-        <p id="setup-banner-desc" class="muted-text"></p>
-        <progress id="setup-progress-bar" class="progress-bar" max="100" value="0" hidden></progress>
-        <p id="setup-progress-text" class="muted-text" hidden></p>
-        <div class="setup-banner-actions">
-          <button type="button" id="setup-install-btn" class="btn btn-primary btn-compact">Install tools</button>
-          <button type="button" id="setup-open-settings-btn" class="btn btn-compact">View details</button>
+      <section id="setup-screen" class="view-panel" hidden aria-label="First-run tool setup" aria-live="polite">
+        <h1 class="page-heading">Set up tools.</h1>
+        <p id="setup-screen-desc" class="muted-text"></p>
+
+        <div id="setup-notice" class="notice notice-error" hidden role="alert">
+          <span class="icon icon-alert" aria-hidden="true"></span>
+          <span id="setup-notice-text"></span>
+        </div>
+
+        <ul id="setup-tools-list" class="setup-tool-list"></ul>
+
+        <div class="setup-overall">
+          <div class="setup-overall-row">
+            <span class="section-label">Overall progress</span>
+            <span id="setup-overall-percent" class="muted-text">0%</span>
+          </div>
+          <progress id="setup-overall-bar" class="progress-bar" max="100" value="0"></progress>
+          <p id="setup-overall-text" class="muted-text"></p>
+        </div>
+
+        <div class="setup-actions">
+          <button type="button" id="setup-install-btn" class="btn btn-primary">Install all</button>
+          <button type="button" id="setup-cancel-btn" class="btn">Cancel</button>
         </div>
       </section>
 

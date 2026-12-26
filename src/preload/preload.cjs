@@ -11,6 +11,7 @@ const IPC_CHANNELS = Object.freeze({
 
   DEPS_GET_STATUS: 'deps:get-status',
   DEPS_INSTALL_ALL: 'deps:install-all',
+  DEPS_CANCEL: 'deps:cancel',
   DEPS_CHECK_UPDATES: 'deps:check-updates',
   DEPS_REPAIR: 'deps:repair',
   DEPS_PROGRESS: 'deps:progress',
@@ -49,6 +50,7 @@ contextBridge.exposeInMainWorld('omen', Object.freeze({
 
   getDepsStatus: () => ipcRenderer.invoke(IPC_CHANNELS.DEPS_GET_STATUS),
   installTools: (options) => ipcRenderer.invoke(IPC_CHANNELS.DEPS_INSTALL_ALL, options),
+  cancelToolInstall: () => ipcRenderer.invoke(IPC_CHANNELS.DEPS_CANCEL),
   checkToolUpdates: () => ipcRenderer.invoke(IPC_CHANNELS.DEPS_CHECK_UPDATES),
   repairTools: () => ipcRenderer.invoke(IPC_CHANNELS.DEPS_REPAIR),
   onDepsProgress: (callback) => subscribe(IPC_CHANNELS.DEPS_PROGRESS, callback),

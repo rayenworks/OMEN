@@ -78,8 +78,9 @@ export function createSettingsView({ getSettings, onSettingsChanged, onDepsUpdat
     elements.progressBar.hidden = false;
     elements.progressText.hidden = false;
     elements.progressText.textContent = payload.message || '';
-    if (Number.isFinite(payload.percent)) {
-      elements.progressBar.value = payload.percent;
+    const pct = Number.isFinite(payload.overallPercent) ? payload.overallPercent : payload.percent;
+    if (Number.isFinite(pct)) {
+      elements.progressBar.value = pct;
     }
   }
 

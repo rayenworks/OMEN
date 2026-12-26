@@ -1,28 +1,38 @@
 // Central list of official download URLs, archive formats, and license notes for OMEN tools.
-// Every remote binary is fetched over HTTPS and verified against a SHA-256 checksum when provided.
+// Every remote binary is fetched over HTTPS and verified against a SHA-256 checksum.
+
+export const TOOL_ORDER = Object.freeze(['ytdlp', 'ffmpeg', 'ffprobe', 'deno']);
 
 export const TOOL_METADATA = Object.freeze({
   ytdlp: {
     id: 'ytdlp',
     label: 'yt-dlp',
     purpose: 'Inspects links and downloads video, audio, and subtitles.',
-    sourceLabel: 'GitHub Releases (yt-dlp/yt-dlp)',
+    sourceLabel: 'github.com/yt-dlp/yt-dlp',
     license: 'Unlicense',
     minNote: 'Official standalone binary includes EJS solver scripts.',
   },
   ffmpeg: {
     id: 'ffmpeg',
-    label: 'FFmpeg & FFprobe',
-    purpose: 'Merges video/audio streams, converts audio, embeds subtitles, and verifies files.',
-    sourceLabel: 'BtbN/FFmpeg-Builds (Win/Linux) & ffmpeg.martin-riedl.de (macOS)',
+    label: 'FFmpeg',
+    purpose: 'Merges video/audio streams, converts audio, and embeds subtitles.',
+    sourceLabel: 'github.com/BtbN/FFmpeg-Builds (Win/Linux) · ffmpeg.martin-riedl.de (macOS)',
     license: 'GPL-3.0-or-later',
     minNote: 'Includes libx264, libx265, VP9, AV1, and Opus support.',
+  },
+  ffprobe: {
+    id: 'ffprobe',
+    label: 'FFprobe',
+    purpose: 'Checks finished media files to confirm codecs, container, and duration.',
+    sourceLabel: 'github.com/BtbN/FFmpeg-Builds (Win/Linux) · ffmpeg.martin-riedl.de (macOS)',
+    license: 'GPL-3.0-or-later',
+    minNote: 'Bundled with FFmpeg on Windows and Linux; separate archive on macOS.',
   },
   deno: {
     id: 'deno',
     label: 'Deno',
     purpose: 'External JavaScript runtime required by yt-dlp for full YouTube support (>= 2.3.0).',
-    sourceLabel: 'GitHub Releases (denoland/deno)',
+    sourceLabel: 'github.com/denoland/deno',
     license: 'MIT',
     minNote: 'Uses the full "deno" binary (not denort).',
   },
@@ -175,6 +185,46 @@ export function getToolSources(platformKey) {
   };
 
   return sources[platformKey] || null;
+}
+
+export function getToolDisplayInfo(toolId, platformKey) {
+  const base = TOOL_METADATA[toolId];
+  const platformSources = getToolSources(platformKey);
+  const isMac = platformKey?.startsWith('darwin-');
+
+  let sourceLabel = base?.sourceLabel || '';
+  let approxSizeMb = null;
+  let sizeLabel = 'Unknown';
+
+  if (platformSources) {
+    if (toolId === 'ytdlp') {
+      sourceLabel = 'GitHub Releases (yt-dlp/yt-dlp)';
+      approxSizeMb = platformSources.ytdlp.approxSizeMb;
+      sizeLabel = `~${approxSizeMb} MB`;
+    } else if (toolId === 'deno') {
+      sourceLabel = 'GitHub Releases (denoland/deno)';
+      approxSizeMb = platformSources.deno.approxSizeMb;
+      sizeLabel = `~${approxSizeMb} MB`;
+    } else if (toolId === 'ffmpeg') {
+      sourceLabel = isMac ? 'ffmpeg.martin-riedl.de' : 'GitHub Releases (BtbN/FFmpeg-Builds)';
+      approxSizeMb = platformSources.ffmpeg.approxSizeMb;
+      sizeLabel = isMac ? `~${approxSizeMb} MB (with FFprobe)` : `~${approxSizeMb} MB (includes FFprobe)`;
+    } else if (toolId === 'ffprobe') {
+      sourceLabel = isMac ? 'ffmpeg.martin-riedl.de' : 'GitHub Releases (BtbN/FFmpeg-Builds)';
+      approxSizeMb = 0;
+      sizeLabel = isMac ? 'Included in FFmpeg total' : 'Bundled inside FFmpeg download';
+    }
+  }
+
+  return {
+    id: toolId,
+    label: base?.label || toolId,
+    purpose: base?.purpose || '',
+    sourceLabel,
+    license: base?.license || 'Unknown',
+    approxSizeMb,
+    sizeLabel,
+  };
 }
 
 export function getTotalApproxSizeMb(platformKey) {
