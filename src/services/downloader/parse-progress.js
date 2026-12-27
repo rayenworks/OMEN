@@ -49,27 +49,55 @@ export function parseProgressLine(line) {
     const totalBytes = toSafeNumber(parts[2]) || toSafeNumber(parts[3]);
     const speedBytes = toSafeNumber(parts[4]);
     const etaSeconds = toSafeNumber(parts[5]);
-
     const percent = computePercent(downloadedBytes, totalBytes, parts[6]);
+    const vcodec = normalizeCodecField(parts[7]);
+    const acodec = normalizeCodecField(parts[8]);
+    const stepLabel = detectStreamStep(vcodec, acodec);
 
     return {
       kind: 'progress',
-      status: status === 'finished' ? 'processing' : 'downloading',
+      status: status === 'finished' ? 'finished' : 'downloading',
+      stepLabel,
       percent,
       downloadedBytes,
       totalBytes,
       speedBytes,
-      speedText: speedBytes > 0 ? `${formatBytes(speedBytes)}/s` : '',
+      speedText: speedBytes !== null && speedBytes > 0 ? `${formatBytes(speedBytes)}/s` : '',
       etaSeconds,
-      etaText: etaSeconds >= 0 && Number.isFinite(etaSeconds) ? formatEta(etaSeconds) : '',
+      etaText: etaSeconds !== null && etaSeconds >= 0 && Number.isFinite(etaSeconds) ? formatEta(etaSeconds) : '',
     };
   }
 
-  if (line.startsWith('[Merger]') || line.startsWith('[ExtractAudio]') || line.startsWith('[EmbedSubtitle]')) {
-    return { kind: 'stage', status: 'processing', label: line };
+  const stageInfo = detectPostProcessStage(line);
+  if (stageInfo) {
+    return { kind: 'stage', status: 'processing', stepLabel: stageInfo, label: line };
   }
 
   return null;
+}
+
+function normalizeCodecField(raw) {
+  if (!raw) return '';
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned || cleaned === 'na' || cleaned === 'unknown') return '';
+  return cleaned;
+}
+
+export function detectStreamStep(vcodec, acodec) {
+  const hasVideo = Boolean(vcodec && vcodec !== 'none');
+  const hasAudio = Boolean(acodec && acodec !== 'none');
+  if (hasVideo && !hasAudio) return 'Video';
+  if (hasAudio && !hasVideo) return 'Audio';
+  if (hasVideo && hasAudio) return 'Video';
+  return '';
+}
+
+export function detectPostProcessStage(line) {
+  if (line.startsWith('[Merger]')) return 'Merging';
+  if (line.startsWith('[ExtractAudio]')) return 'Converting';
+  if (line.startsWith('[VideoConvertor]') || line.startsWith('[VideoRemuxer]')) return 'Converting';
+  if (line.startsWith('[EmbedSubtitle]')) return 'Embedding subtitles';
+  return '';
 }
 
 function toSafeNumber(raw) {
@@ -83,6 +111,9 @@ function computePercent(downloaded, total, fallbackPercentRaw) {
     return Math.min(100, Math.max(0, Math.round((downloaded / total) * 1000) / 10));
   }
   const fallback = String(fallbackPercentRaw || '').replace('%', '').trim();
+  if (!fallback || fallback === 'NA' || fallback === 'None') {
+    return null;
+  }
   const numeric = Number(fallback);
   if (Number.isFinite(numeric)) {
     return Math.min(100, Math.max(0, Math.round(numeric * 10) / 10));

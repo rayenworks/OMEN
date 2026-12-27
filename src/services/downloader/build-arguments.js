@@ -35,6 +35,8 @@ const PROGRESS_TEMPLATE = [
   '%(progress.speed)s',
   '%(progress.eta)s',
   '%(progress._percent_str)s',
+  '%(info.vcodec)s',
+  '%(info.acodec)s',
 ].join('|');
 
 export function buildBaseToolArgs(toolPaths = {}) {
@@ -63,6 +65,8 @@ export function buildDownloadArguments(options, toolPaths = {}) {
   const args = [
     ...buildBaseToolArgs(toolPaths),
     '--newline',
+    '--progress',
+    '--no-quiet',
     '--no-playlist',
     '--no-overwrites',
     '--continue',

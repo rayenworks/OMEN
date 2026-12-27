@@ -39,12 +39,20 @@ export function createDownloadRunner(getToolPaths) {
       let finalFilePath = null;
       let stderrText = '';
       let lastUpdateAt = 0;
+      let lastStepLabel = '';
 
       const emitThrottled = (patch, force = false) => {
         const now = Date.now();
-        if (!force && now - lastUpdateAt < 250) return;
+        // Send progress updates at most twice per second (500 ms).
+        if (!force && now - lastUpdateAt < 500) return;
         lastUpdateAt = now;
         onProgress(patch);
+      };
+
+      const defaultStepForJob = () => {
+        if (job.type === 'audio') return 'Audio';
+        if (job.type === 'subtitles') return 'Subtitles';
+        return 'Video';
       };
 
       const stdoutBuffer = createLineBuffer((line) => {
@@ -56,19 +64,42 @@ export function createDownloadRunner(getToolPaths) {
           return;
         }
         if (parsed.kind === 'stage') {
-          emitThrottled({ status: 'processing', speedText: '', etaText: '' }, true);
+          lastStepLabel = parsed.stepLabel || 'Merging';
+          emitThrottled({
+            status: 'processing',
+            stepLabel: lastStepLabel,
+            speedText: '',
+            etaText: '',
+          }, true);
           return;
         }
         if (parsed.kind === 'progress') {
-          const patch = {
-            status: parsed.status,
+          const stepLabel = parsed.stepLabel || lastStepLabel || defaultStepForJob();
+          const stepChanged = stepLabel !== lastStepLabel;
+          lastStepLabel = stepLabel;
+
+          if (parsed.status === 'finished') {
+            emitThrottled({
+              status: 'downloading',
+              stepLabel,
+              percent: 100,
+              downloadedBytes: parsed.downloadedBytes,
+              totalBytes: parsed.totalBytes,
+              speedText: '',
+              etaText: '',
+            }, true);
+            return;
+          }
+
+          emitThrottled({
+            status: 'downloading',
+            stepLabel,
+            percent: parsed.percent,
+            downloadedBytes: parsed.downloadedBytes,
+            totalBytes: parsed.totalBytes,
             speedText: parsed.speedText,
             etaText: parsed.etaText,
-          };
-          if (parsed.percent !== null) {
-            patch.percent = parsed.percent;
-          }
-          emitThrottled(patch, parsed.status === 'processing');
+          }, stepChanged);
         }
       });
 
@@ -76,7 +107,13 @@ export function createDownloadRunner(getToolPaths) {
         stderrText += `${line}\n`;
         const parsed = parseProgressLine(line);
         if (parsed && parsed.kind === 'stage') {
-          emitThrottled({ status: 'processing', speedText: '', etaText: '' }, true);
+          lastStepLabel = parsed.stepLabel || 'Merging';
+          emitThrottled({
+            status: 'processing',
+            stepLabel: lastStepLabel,
+            speedText: '',
+            etaText: '',
+          }, true);
         }
       });
 
