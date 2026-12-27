@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BrowserWindow, app, dialog, ipcMain, session } from 'electron';
+import { BrowserWindow, Notification, app, dialog, ipcMain, session } from 'electron';
 import { APP_NAME, IPC_CHANNELS } from '../shared/constants.js';
 import { createDependencyManager } from '../services/dependencies/install-tools.js';
 import { createDownloadQueue } from '../services/downloader/download-queue.js';
@@ -23,11 +23,45 @@ const PROJECT_ROOT = path.resolve(__dirname, '../..');
 const RENDERER_HTML = path.join(PROJECT_ROOT, 'src/renderer/index.html');
 const PRELOAD_PATH = path.join(PROJECT_ROOT, 'src/preload/preload.cjs');
 const WINDOW_ICON = path.join(PROJECT_ROOT, 'assets/icons/icon.png');
+const APP_USER_MODEL_ID = 'org.omen.downloader';
+
+// Windows requires an AppUserModelId so native toast notifications can be displayed.
+app.setAppUserModelId(APP_USER_MODEL_ID);
 
 let mainWindow = null;
 let allowQuit = false;
 let runner = null;
 let queue = null;
+const activeNotifications = new Set();
+
+function showFinishedNotification(item) {
+  if (!Notification.isSupported()) {
+    return;
+  }
+
+  const notification = new Notification({
+    title: 'Download finished',
+    body: item.title || item.url || 'Your download is complete.',
+    icon: WINDOW_ICON,
+  });
+
+  // Keep a reference until closed so Windows does not garbage-collect it before click.
+  activeNotifications.add(notification);
+
+  const release = () => activeNotifications.delete(notification);
+  notification.on('close', release);
+  notification.on('click', () => {
+    release();
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  notification.show();
+}
 
 async function startApp() {
   const userDataDir = app.getPath('userData');
@@ -53,6 +87,7 @@ async function startApp() {
 
   const historyStore = createHistoryStore(userDataDir);
   const initialHistory = await historyStore.load();
+  const previousStatuses = new Map(initialHistory.map((item) => [item.id, item.status]));
 
   const dependencyManager = createDependencyManager(userDataDir);
   runner = createDownloadRunner(() => dependencyManager.getPaths());
@@ -74,6 +109,20 @@ async function startApp() {
     cancelTask: (jobId) => runner.cancel(jobId),
     onChange: (changedItem, allItems) => {
       saveHistorySoon(allItems);
+
+      if (changedItem) {
+        const previousStatus = previousStatuses.get(changedItem.id);
+        previousStatuses.set(changedItem.id, changedItem.status);
+        if (changedItem.status === 'completed' && previousStatus !== 'completed') {
+          showFinishedNotification(changedItem);
+        }
+      } else {
+        const validIds = new Set(allItems.map((item) => item.id));
+        for (const id of previousStatuses.keys()) {
+          if (!validIds.has(id)) previousStatuses.delete(id);
+        }
+      }
+
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send(IPC_CHANNELS.DOWNLOAD_UPDATED, {
           item: changedItem,
