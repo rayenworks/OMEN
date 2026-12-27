@@ -1,11 +1,11 @@
 {
   "name": "omen",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Open-source desktop media downloader with a calm, minimal interface for yt-dlp.",
   "main": "src/main/main.js",
   "type": "module",
   "license": "MIT",
-    "author": {
+  "author": {
     "name": "rayenworks",
     "email": "YOUR-EMAIL@example.com"
   },
