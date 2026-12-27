@@ -273,8 +273,7 @@ export function createDependencyManager(userDataDir, overrides = {}) {
 
       if (spec.archiveType === 'none') {
         const targetPath = path.join(toolsDir, binaryNames[step.sourceKey]);
-        await installExecutable(downloadPath, targetPath);
-        await ensureVersionWorks(checkVersionFn, targetPath, versionArgsFor(step.sourceKey), step.sourceKey);
+        await checkThenInstall(downloadPath, targetPath, step.sourceKey);
         results[step.sourceKey] = { status: 'installed' };
         emit(step.sourceKey, 'done', `${TOOL_METADATA[step.sourceKey].label} ready.`, 100);
         return;
@@ -358,13 +357,16 @@ export function createDependencyManager(userDataDir, overrides = {}) {
       throw new Error(`Could not find ${binaryNames[binId]} inside the downloaded archive.`);
     }
     const targetPath = path.join(toolsDir, binaryNames[binId]);
-    await installExecutable(found, targetPath);
-    await ensureVersionWorks(checkVersionFn, targetPath, versionArgsFor(binId), binId);
+        await checkThenInstall(found, targetPath, binId);
   }
 
   return { toolsDir, platformInfo, getPaths, getStatus, installAll };
 }
-
+  async function checkThenInstall(sourcePath, targetPath, toolId) {
+    if (process.platform !== 'win32') await fs.chmod(sourcePath, 0o755);
+    await ensureVersionWorks(checkVersionFn, sourcePath, versionArgsFor(toolId), toolId);
+    await installExecutable(sourcePath, targetPath);
+  }
 function normalizeRequestedTools(rawTools) {
   if (!Array.isArray(rawTools) || rawTools.length === 0) {
     return [...TOOL_ORDER];
@@ -437,7 +439,9 @@ async function downloadFileWithProgress(fetchFn, url, destPath, signal, onPercen
 }
 
 async function verifyDownloadChecksum(fetchFn, filePath, checksumUrl, fileName, signal) {
-  if (!checksumUrl) return;
+    if (!checksumUrl) {
+    throw new Error(`No checksum address for ${fileName}. Install stopped.`);
+  }
   if (!checksumUrl.startsWith('https://')) {
     throw new Error(`Refusing insecure checksum URL: ${checksumUrl}`);
   }
@@ -464,6 +468,11 @@ async function extractArchive(archivePath, outputDir, archiveType, signal) {
   const args = archiveType === 'tar.xz'
     ? ['-xJf', archivePath, '-C', outputDir]
     : ['-xf', archivePath, '-C', outputDir];
+
+    if (process.platform === 'linux' && archiveType === 'zip') {
+    await runSimpleCommand('unzip', ['-o', archivePath, '-d', outputDir], signal);
+    return;
+  }
 
   await runSimpleCommand('tar', args, signal);
 }
