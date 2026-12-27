@@ -351,16 +351,23 @@ export function createDependencyManager(userDataDir, overrides = {}) {
     }
   }
 
-  async function installExtractedBinary(extractDir, binId) {
+    async function installExtractedBinary(extractDir, binId) {
     const found = await findFileRecursive(extractDir, binaryNames[binId]);
     if (!found) {
       throw new Error(`Could not find ${binaryNames[binId]} inside the downloaded archive.`);
     }
     const targetPath = path.join(toolsDir, binaryNames[binId]);
-        await checkThenInstall(found, targetPath, binId);
+    await checkThenInstall(found, targetPath, binId);
+  }
+
+  async function checkThenInstall(sourcePath, targetPath, toolId) {
+    if (process.platform !== 'win32') await fs.chmod(sourcePath, 0o755);
+    await ensureVersionWorks(checkVersionFn, sourcePath, versionArgsFor(toolId), toolId);
+    await installExecutable(sourcePath, targetPath);
   }
 
   return { toolsDir, platformInfo, getPaths, getStatus, installAll };
+
 }
   async function checkThenInstall(sourcePath, targetPath, toolId) {
     if (process.platform !== 'win32') await fs.chmod(sourcePath, 0o755);
