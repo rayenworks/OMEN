@@ -77,7 +77,7 @@ export function buildDownloadArguments(options, toolPaths = {}) {
     '-P',
     outputFolder,
     '-o',
-    '%(title).180B [%(id)s].%(ext)s',
+    '%(title).180B [%(id)s]%(height& {}p|)s.%(ext)s',
   ];
 
   if (downloadType === DOWNLOAD_TYPE.AUDIO) {
