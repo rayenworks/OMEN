@@ -5,7 +5,11 @@
   "main": "src/main/main.js",
   "type": "module",
   "license": "MIT",
-  "author": "OMEN Contributors",
+    "author": {
+    "name": "rayenworks",
+    "email": "YOUR-EMAIL@example.com"
+  },
+  "homepage": "https://github.com/rayenworks/OMEN",
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.js",
