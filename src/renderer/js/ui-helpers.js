@@ -69,6 +69,72 @@ export function statusLabelText(status) {
   return labels[status] || status;
 }
 
+export function formatBytesSimple(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return null;
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = bytes;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[index]}`;
+}
+
+export function formatRowStatusLabel(item) {
+  if (item.status === 'downloading') {
+    return item.stepLabel || 'Downloading';
+  }
+  if (item.status === 'processing') {
+    return item.stepLabel || 'Merging';
+  }
+  return statusLabelText(item.status);
+}
+
+export function formatProgressLabel(item) {
+  if (item.status === 'processing') {
+    return 'Processing...';
+  }
+  if (item.status === 'queued') {
+    return 'Waiting';
+  }
+  if (Number.isFinite(item.percent)) {
+    return `${Math.round(item.percent)}%`;
+  }
+  return 'Calculating...';
+}
+
+export function formatDownloadDetails(item) {
+  if (item.status === 'downloading') {
+    const speed = item.speedText || 'Calculating...';
+    const downloaded = formatBytesSimple(item.downloadedBytes);
+    const total = item.totalBytes > 0 ? formatBytesSimple(item.totalBytes) : null;
+
+    let size = 'Calculating...';
+    if (downloaded && total) {
+      size = `${downloaded} / ${total}`;
+    } else if (downloaded) {
+      size = `${downloaded} / Calculating...`;
+    }
+
+    const eta = item.etaText ? `${item.etaText} left` : 'Calculating...';
+    return `${speed} · ${size} · ${eta}`;
+  }
+
+  if (item.status === 'processing') {
+    const step = item.stepLabel || 'Merging';
+    return `${step}...`;
+  }
+
+  const parts = [item.formatLabel || item.type];
+  const finalSize = formatBytesSimple(item.probe?.sizeBytes);
+  if (item.status === 'completed' && finalSize) {
+    parts.push(finalSize);
+  }
+  return parts.filter(Boolean).join(' · ');
+}
+
 export function warnIfFontsMissing() {
   if (!document.fonts || typeof document.fonts.ready?.then !== 'function') {
     return;

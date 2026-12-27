@@ -1,6 +1,13 @@
-// Renders and updates the Downloads list efficiently (updates only changed rows when possible).
+// Renders the Downloads list and updates only the single changed row without rebuilding the list.
 
-import { byId, makeButton, makeIcon, statusLabelText } from './ui-helpers.js';
+import {
+  byId,
+  formatDownloadDetails,
+  formatProgressLabel,
+  formatRowStatusLabel,
+  makeButton,
+  makeIcon,
+} from './ui-helpers.js';
 
 export function createDownloadsView({ onActiveCountChange }) {
   const listEl = byId('downloads-list');
@@ -20,80 +27,145 @@ export function createDownloadsView({ onActiveCountChange }) {
     noticeTextEl.textContent = '';
   }
 
-  function buildRow(item) {
+  function createRowElements(item) {
     const li = document.createElement('li');
     li.className = 'download-row';
     li.dataset.id = item.id;
-    populateRow(li, item);
-    return li;
-  }
-
-  function populateRow(li, item) {
-    li.textContent = '';
 
     const top = document.createElement('div');
     top.className = 'download-row-top';
 
-    const info = document.createElement('div');
-    info.className = 'download-row-info';
-
     const title = document.createElement('div');
     title.className = 'download-row-title';
-    title.textContent = item.title || item.url;
-
-    const meta = document.createElement('div');
-    meta.className = 'download-row-meta';
-    const metaParts = [item.formatLabel || item.type];
-    if (item.speedText) metaParts.push(item.speedText);
-    if (item.etaText) metaParts.push(`ETA ${item.etaText}`);
-    meta.textContent = metaParts.join(' · ');
-
-    info.append(title, meta);
 
     const status = document.createElement('div');
     status.className = 'download-row-status';
-    if (item.status === 'failed' || item.status === 'cancelled') {
-      status.classList.add('is-error');
-      status.appendChild(makeIcon('icon-alert'));
-    } else if (item.status === 'completed') {
-      status.classList.add('is-completed');
-      status.appendChild(makeIcon('icon-check'));
-    }
-    const label = document.createElement('span');
-    const percentText = item.status === 'downloading' && Number.isFinite(item.percent)
-      ? ` ${item.percent}%`
-      : '';
-    label.textContent = `${statusLabelText(item.status)}${percentText}`;
-    status.appendChild(label);
 
-    top.append(info, status);
-    li.appendChild(top);
+    top.append(title, status);
 
-    if (item.status === 'downloading' || item.status === 'processing' || item.status === 'queued') {
-      const progress = document.createElement('progress');
-      progress.className = 'progress-bar';
-      progress.max = 100;
-      const pct = item.status === 'processing' ? 100 : Math.min(100, Math.max(0, Number(item.percent) || 0));
-      progress.value = pct;
-      progress.setAttribute('aria-label', `${item.title || 'Download'} progress`);
-      li.appendChild(progress);
-    }
+    const progressRow = document.createElement('div');
+    progressRow.className = 'download-progress-row';
 
-    if (item.error && (item.status === 'failed' || item.status === 'cancelled')) {
-      const errorRow = document.createElement('div');
-      errorRow.className = 'download-row-error';
-      errorRow.appendChild(makeIcon('icon-alert'));
-      const errorText = document.createElement('span');
-      errorText.textContent = item.error;
-      errorRow.appendChild(errorText);
-      li.appendChild(errorRow);
-    }
+    const bar = document.createElement('progress');
+    bar.className = 'download-progress-bar';
+    bar.max = 100;
+
+    const processingTrack = document.createElement('div');
+    processingTrack.className = 'download-processing-track';
+    const processingFill = document.createElement('div');
+    processingFill.className = 'download-processing-fill';
+    processingTrack.appendChild(processingFill);
+
+    const percentText = document.createElement('span');
+    percentText.className = 'download-progress-percent';
+
+    progressRow.append(bar, processingTrack, percentText);
+
+    const details = document.createElement('div');
+    details.className = 'download-row-details';
+
+    const errorRow = document.createElement('div');
+    errorRow.className = 'download-row-error';
+    errorRow.appendChild(makeIcon('icon-alert'));
+    const errorText = document.createElement('span');
+    errorRow.appendChild(errorText);
 
     const actions = document.createElement('div');
     actions.className = 'download-row-actions';
 
-    if (item.status === 'queued' || item.status === 'downloading' || item.status === 'processing') {
-      actions.appendChild(
+    li.append(top, progressRow, details, errorRow, actions);
+
+    const refs = {
+      li,
+      title,
+      status,
+      progressRow,
+      bar,
+      processingTrack,
+      percentText,
+      details,
+      errorRow,
+      errorText,
+      actions,
+      lastStatus: null,
+    };
+
+    patchRow(refs, item);
+    return refs;
+  }
+
+  function patchRow(refs, item) {
+    refs.title.textContent = item.title || item.url;
+    refs.bar.setAttribute('aria-label', `${item.title || 'Download'} progress`);
+
+    const statusChanged = refs.lastStatus !== item.status;
+    updateStatusBadge(refs.status, item);
+    updateProgressSection(refs, item);
+
+    refs.details.textContent = formatDownloadDetails(item);
+
+    const showErrorLine = Boolean(
+      item.error && (item.status === 'failed' || item.status === 'cancelled')
+    );
+    refs.errorRow.hidden = !showErrorLine;
+    refs.errorText.textContent = showErrorLine ? item.error : '';
+
+    if (statusChanged) {
+      rebuildActionButtons(refs.actions, item);
+      refs.lastStatus = item.status;
+    }
+  }
+
+  function updateStatusBadge(statusEl, item) {
+    statusEl.className = 'download-row-status';
+    statusEl.textContent = '';
+
+    if (item.status === 'failed' || item.status === 'cancelled') {
+      statusEl.classList.add('is-error');
+      statusEl.appendChild(makeIcon('icon-alert'));
+    } else if (item.status === 'completed') {
+      statusEl.classList.add('is-completed');
+      statusEl.appendChild(makeIcon('icon-check'));
+    }
+
+    const label = document.createElement('span');
+    label.textContent = formatRowStatusLabel(item);
+    statusEl.appendChild(label);
+  }
+
+  function updateProgressSection(refs, item) {
+    const isActive =
+      item.status === 'queued' ||
+      item.status === 'downloading' ||
+      item.status === 'processing';
+
+    refs.progressRow.hidden = !isActive;
+    if (!isActive) return;
+
+    const isProcessing = item.status === 'processing';
+    refs.bar.hidden = isProcessing;
+    refs.processingTrack.hidden = !isProcessing;
+
+    if (!isProcessing) {
+      if (Number.isFinite(item.percent)) {
+        refs.bar.value = Math.min(100, Math.max(0, item.percent));
+      } else {
+        refs.bar.value = 0;
+      }
+    }
+
+    refs.percentText.textContent = formatProgressLabel(item);
+  }
+
+  function rebuildActionButtons(actionsEl, item) {
+    actionsEl.textContent = '';
+
+    if (
+      item.status === 'queued' ||
+      item.status === 'downloading' ||
+      item.status === 'processing'
+    ) {
+      actionsEl.appendChild(
         makeButton('Cancel', 'btn btn-danger-outline btn-compact', async () => {
           const result = await window.omen.cancelDownload(item.id);
           if (!result.ok) showError(result.error);
@@ -102,13 +174,13 @@ export function createDownloadsView({ onActiveCountChange }) {
     }
 
     if (item.status === 'completed') {
-      actions.appendChild(
+      actionsEl.appendChild(
         makeButton('Open file', 'btn btn-compact', async () => {
           const result = await window.omen.openDownloadFile(item.id);
           if (!result.ok) showError(result.error);
         }, 'icon-open')
       );
-      actions.appendChild(
+      actionsEl.appendChild(
         makeButton('Open folder', 'btn btn-compact', async () => {
           const result = await window.omen.openDownloadFolder(item.id);
           if (!result.ok) showError(result.error);
@@ -117,13 +189,13 @@ export function createDownloadsView({ onActiveCountChange }) {
     }
 
     if (item.status === 'failed' || item.status === 'cancelled') {
-      actions.appendChild(
+      actionsEl.appendChild(
         makeButton('Retry', 'btn btn-compact', async () => {
           const result = await window.omen.retryDownload(item.id);
           if (!result.ok) showError(result.error);
         }, 'icon-retry')
       );
-      actions.appendChild(
+      actionsEl.appendChild(
         makeButton('Open folder', 'btn btn-compact', async () => {
           const result = await window.omen.openDownloadFolder(item.id);
           if (!result.ok) showError(result.error);
@@ -132,22 +204,27 @@ export function createDownloadsView({ onActiveCountChange }) {
     }
 
     if (item.status !== 'downloading' && item.status !== 'processing') {
-      actions.appendChild(
+      actionsEl.appendChild(
         makeButton('Remove', 'btn btn-compact', async () => {
           const result = await window.omen.removeDownload(item.id);
           if (!result.ok) showError(result.error);
         }, 'icon-trash')
       );
     }
+  }
 
-    li.appendChild(actions);
+  function updateBadge(items) {
+    const activeCount = items.filter(
+      (item) =>
+        item.status === 'queued' ||
+        item.status === 'downloading' ||
+        item.status === 'processing'
+    ).length;
+    onActiveCountChange(activeCount);
   }
 
   function renderAll(items) {
-    const activeCount = items.filter(
-      (item) => item.status === 'queued' || item.status === 'downloading' || item.status === 'processing'
-    ).length;
-    onActiveCountChange(activeCount);
+    updateBadge(items);
 
     if (items.length === 0) {
       emptyEl.hidden = false;
@@ -163,23 +240,30 @@ export function createDownloadsView({ onActiveCountChange }) {
     rowCache.clear();
 
     for (const item of items) {
-      const row = buildRow(item);
-      rowCache.set(item.id, row);
-      listEl.appendChild(row);
+      const refs = createRowElements(item);
+      rowCache.set(item.id, refs);
+      listEl.appendChild(refs.li);
     }
   }
 
   function update(payload) {
     const items = Array.isArray(payload?.items) ? payload.items : [];
     const changed = payload?.item;
+    updateBadge(items);
 
-    const activeCount = items.filter(
-      (item) => item.status === 'queued' || item.status === 'downloading' || item.status === 'processing'
-    ).length;
-    onActiveCountChange(activeCount);
-
+    // Fast path: update only the single changed row without touching the rest of the list.
     if (changed && rowCache.has(changed.id) && rowCache.size === items.length) {
-      populateRow(rowCache.get(changed.id), changed);
+      patchRow(rowCache.get(changed.id), changed);
+      return;
+    }
+
+    // Add one newly enqueued item at the top without rebuilding existing rows.
+    if (changed && !rowCache.has(changed.id) && rowCache.size + 1 === items.length && items[0]?.id === changed.id) {
+      emptyEl.hidden = true;
+      listEl.hidden = false;
+      const refs = createRowElements(changed);
+      rowCache.set(changed.id, refs);
+      listEl.prepend(refs.li);
       return;
     }
 

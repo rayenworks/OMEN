@@ -1,4 +1,4 @@
-/* Styles for the Downloads list screen: flat divider-separated rows with thin red progress bar. */
+/* Styles for the Downloads screen: readable divider-separated rows, 10px red progress bar, and finish toast. */
 
 .downloads-header {
   display: flex;
@@ -27,43 +27,106 @@
   gap: var(--space-2);
 }
 
-.download-row-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .download-row-title {
   font-weight: 600;
   color: var(--text-main);
   overflow-wrap: anywhere;
-}
-
-.download-row-meta {
-  font-size: var(--size-label);
-  color: var(--text-muted);
+  min-width: 0;
 }
 
 .download-row-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--size-label);
   font-weight: 600;
   color: var(--text-unselected);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .download-row-status.is-error {
   color: var(--text-error);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .download-row-status.is-completed {
   color: var(--text-main);
-  display: inline-flex;
+}
+
+.download-row-status.is-completed .icon-check {
+  color: var(--success);
+}
+
+.download-progress-row {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
+}
+
+.download-progress-bar {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  border: 0;
+  background-color: var(--border-divider);
+}
+
+.download-progress-bar::-webkit-progress-bar {
+  background-color: var(--border-divider);
+}
+
+.download-progress-bar::-webkit-progress-value {
+  background-color: var(--accent);
+}
+
+.download-progress-bar::-moz-progress-bar {
+  background-color: var(--accent);
+}
+
+.download-processing-track {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  background-color: var(--border-divider);
+  overflow: hidden;
+  position: relative;
+}
+
+.download-processing-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 35%;
+  background-color: var(--accent);
+  animation: omen-processing-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes omen-processing-slide {
+  0% {
+    left: -35%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+.download-progress-percent {
+  font-size: var(--size-label);
+  font-weight: 600;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 78px;
+  text-align: right;
+}
+
+.download-row-details {
+  font-size: var(--size-label);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .download-row-error {
@@ -88,4 +151,77 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+}
+
+/* In-app download finished toast popup */
+.toast-container {
+  position: fixed;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: min(360px, calc(100vw - 48px));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-1);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-divider);
+  border-left: 3px solid var(--success);
+  color: var(--text-main);
+}
+
+.toast-icon {
+  color: var(--success);
+  margin-top: 2px;
+}
+
+.toast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.toast-title {
+  font-size: var(--size-body);
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.toast-text {
+  font-size: var(--size-label);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toast-close:hover {
+  color: var(--text-main);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-processing-fill {
+    left: 0;
+    width: 100%;
+    animation: none;
+  }
 }

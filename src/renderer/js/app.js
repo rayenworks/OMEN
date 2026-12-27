@@ -4,7 +4,7 @@
 import { createDownloaderView } from './downloader-view.js';
 import { createDownloadsView } from './downloads-view.js';
 import { createSettingsView } from './settings-view.js';
-import { byId, warnIfFontsMissing } from './ui-helpers.js';
+import { byId, makeIcon, warnIfFontsMissing } from './ui-helpers.js';
 
 const views = {
   downloader: byId('view-downloader'),
@@ -14,6 +14,51 @@ const views = {
 
 const navButtons = document.querySelectorAll('.nav-item[data-view]');
 const activeCountBadge = byId('nav-active-count');
+const toastContainer = byId('toast-container');
+const previousDownloadStatuses = new Map();
+
+function showFinishedToast(item) {
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.setAttribute('role', 'status');
+
+  const icon = makeIcon('icon-check');
+  icon.classList.add('toast-icon');
+
+  const body = document.createElement('div');
+  body.className = 'toast-body';
+
+  const title = document.createElement('div');
+  title.className = 'toast-title';
+  title.textContent = 'Download finished';
+
+  const text = document.createElement('div');
+  text.className = 'toast-text';
+  text.textContent = item.title || item.url || 'Your download is complete.';
+
+  body.append(title, text);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'toast-close';
+  closeBtn.setAttribute('aria-label', 'Close notification');
+  closeBtn.appendChild(makeIcon('icon-x'));
+
+  let timer = null;
+  const dismiss = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    toast.remove();
+  };
+
+  closeBtn.addEventListener('click', dismiss);
+  timer = setTimeout(dismiss, 5000);
+
+  toast.append(icon, body, closeBtn);
+  toastContainer.appendChild(toast);
+}
 
 const setup = {
   screen: byId('setup-screen'),
@@ -336,11 +381,28 @@ async function startRenderer() {
   }
 
   if (downloadsRes.ok) {
+    for (const item of downloadsRes.data) {
+      previousDownloadStatuses.set(item.id, item.status);
+    }
     downloadsView.renderAll(downloadsRes.data);
   }
 
   window.omen.onDownloadUpdated((payload) => {
     downloadsView.update(payload);
+
+    const changed = payload?.item;
+    if (changed) {
+      const previousStatus = previousDownloadStatuses.get(changed.id);
+      previousDownloadStatuses.set(changed.id, changed.status);
+      if (changed.status === 'completed' && previousStatus !== 'completed') {
+        showFinishedToast(changed);
+      }
+    } else if (Array.isArray(payload?.items)) {
+      const validIds = new Set(payload.items.map((item) => item.id));
+      for (const id of previousDownloadStatuses.keys()) {
+        if (!validIds.has(id)) previousDownloadStatuses.delete(id);
+      }
+    }
   });
 
   window.omen.onDepsProgress((payload) => {
