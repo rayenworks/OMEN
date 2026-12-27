@@ -93,7 +93,7 @@ export function createDownloadQueue({
   function retry(id) {
     const target = items.find((item) => item.id === id);
     if (!target) return null;
-
+        if (runningIds.has(id)) return { ...target };
     if (
       target.status !== DOWNLOAD_STATUS.FAILED &&
       target.status !== DOWNLOAD_STATUS.CANCELLED
