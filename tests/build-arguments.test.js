@@ -25,6 +25,8 @@ test('builds safe video download arguments with -- before URL and explicit tools
   );
 
   assert.ok(args.includes('--ignore-config'));
+  assert.ok(args.includes('--progress'));
+  assert.ok(args.includes('--no-quiet'));
   assert.ok(args.includes('--no-overwrites'));
   assert.ok(args.includes('--ffmpeg-location'));
   assert.ok(args.includes('--js-runtimes'));
