@@ -1,7 +1,6 @@
 name: Build OMEN
+
 on:
-
-
   push:
     branches: [main]
     tags: ['v*']
@@ -15,39 +14,22 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
-
     runs-on: ${{ matrix.os }}
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run unit tests
-        run: npm test
-
-      - name: Package Windows installer
-        if: runner.os == 'Windows'
+      - run: npm ci
+      - run: npm test
+      - if: runner.os == 'Windows'
         run: npx electron-builder --win --publish never
-
-      - name: Package Linux AppImage and deb
-        if: runner.os == 'Linux'
+      - if: runner.os == 'Linux'
         run: npx electron-builder --linux --publish never
-
-      - name: Package macOS dmg
-        if: runner.os == 'macOS'
+      - if: runner.os == 'macOS'
         run: npx electron-builder --mac --publish never
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: omen-${{ runner.os }}
           path: |
@@ -57,8 +39,7 @@ jobs:
             release/*.dmg
           if-no-files-found: warn
 
-
-            release:
+  release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test-and-build
     runs-on: ubuntu-latest
